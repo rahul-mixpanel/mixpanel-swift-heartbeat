@@ -50,4 +50,37 @@ Your properties are combined across beats. By default numbers are summed, string
 - **Opt-out.** Calls return `nil` and open sessions are dropped.
 - **Limits.** At most 50 open sessions per instance, and lists are capped at 100 items.
 
-Code: `Sources/Heartbeat.swift`, with the public API in `MixpanelInstance.swift`. Tests: `MixpanelDemoTests/HeartbeatTests.swift`. Demo: **Utility → Heartbeat** in the iOS demo app.
+## Known limitations
+
+- Sessions end when the app goes to the background. Audio that keeps playing in the background starts a new session on its next beat. That session is still saved, and recovered if the app is killed.
+- Only iOS and tvOS have a background hook. On macOS and watchOS, a session ends on timeout, stop, reset or recovery.
+- `$duration` runs from the first beat to the last, so a `heartbeat()` session undercounts by up to one tick.
+
+## Example event
+
+From a run of the demo (iPhone 16 simulator, iOS 18.4). The player ticked every 2s, and the session ended when Next episode was tapped:
+
+```
+event:          Episode Listened
+$contentId:     ep_812
+$duration:      16.686
+$heartbeats:    10
+$flush_reason:  stop
+position_s:     16          (max reducer)
+bitrate_kbps:   103.11      (avg reducer)
+output:         speaker
+```
+
+## Run the demo
+
+1. In `MixpanelDemo/MixpanelDemo/AppDelegate.swift`, replace `"YOUR_MIXPANEL_TOKEN"` with your project token. **Don't commit it.** Put the placeholder back after building, or add a local pre-commit hook that rejects the token.
+2. Build and run the `MixpanelDemo` scheme on a simulator, then go to **Start → Utility → Heartbeat**.
+3. Tap **Play** and/or **Start reading**. End the sessions with **Next episode** and **Stop reading**, or by backgrounding the app, then tap **Flush queue**.
+
+## Status
+
+- `HeartbeatTests`: 13 tests pass.
+- The full `MixpanelDemoTests` suite passes, except `AutocaptureSwiftUIInstrumentedTests.testSwiftUIButtonWithLabel_LabelIsCaptured`. That test also fails on unmodified upstream code on the iOS 27.2 simulator.
+- The demo was run end to end on a simulator. Both heartbeat events were accepted by the Mixpanel API.
+
+Code: `Sources/Heartbeat.swift`, with the public API in `MixpanelInstance.swift`. Tests: `MixpanelDemoTests/HeartbeatTests.swift`. Demo: `MixpanelDemo/MixpanelDemo/HeartbeatDemoView.swift`.
