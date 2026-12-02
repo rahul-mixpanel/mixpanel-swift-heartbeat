@@ -403,6 +403,9 @@ open class MixpanelInstance: CustomDebugStringConvertible, FlushDelegate, AEDele
     var optOutStatus: Bool?
     var useUniqueDistinctId: Bool
     var timedEvents = InternalProperties()
+    lazy var heartbeats = HeartbeatManager(instanceName: name) { [weak self] event, properties in
+        self?.track(event: event, properties: properties)
+    }
 
     let readWriteLock: ReadWriteLock
     #if os(iOS) && !targetEnvironment(macCatalyst)
@@ -620,6 +623,12 @@ open class MixpanelInstance: CustomDebugStringConvertible, FlushDelegate, AEDele
         }
 
         flushInstance.flushInterval = flushInterval
+
+        if hasOptedOutTracking() || (optOutTrackingByDefault && optOutStatus == nil) {
+            heartbeats.clear()
+        } else {
+            heartbeats.recover()
+        }
 
         // Initialize autocapture if enabled (iOS only, excluding Mac Catalyst)
         // Done after opt-out check so autocapture is not started when tracking is opted out.
@@ -879,6 +888,9 @@ open class MixpanelInstance: CustomDebugStringConvertible, FlushDelegate, AEDele
         }
 
         taskId = sharedApplication.beginBackgroundTask(expirationHandler: completionHandler)
+
+        // Send open heartbeat sessions before the flush below picks up the queue.
+        heartbeats.flushAll(reason: .background)
 
         // Ensure that any session replay ID is cleared when the app enters the background
         unregisterSuperProperty("$mp_replay_id")
@@ -1412,6 +1424,8 @@ extension MixpanelInstance {
        - parameter completion: an optional completion handler for when the reset has completed.
        */
     public func reset(completion: (() -> Void)? = nil) {
+        // Open heartbeat sessions belong to the outgoing user, so send them first.
+        heartbeats.flushAll(reason: .reset)
         flush()
         trackingQueue.async { [weak self] in
             guard let self = self else {
@@ -1945,6 +1959,74 @@ extension MixpanelInstance {
     }
 
     /**
+     Records one beat of an ongoing activity, such as watching, listening, reading or waiting.
+
+     Call it on a timer or a player tick. Beats with the same event name and content id (or the
+     same `options.heartbeatId`) form one session. The SDK keeps a running total on the device and
+     sends **one** event when no beat arrives for `options.timeout` (30s by default), the app goes
+     to the background, `reset()` is called, or on the next launch if the app was killed.
+
+     The event carries the aggregated properties plus `$heartbeat_id`, `$contentId`, `$duration`
+     (seconds from first to last beat), `$heartbeats` and `$flush_reason`.
+
+     ```swift
+     mixpanel.heartbeat(event: "Video Watched", contentId: videoId, properties: ["rebuffer_ms": 120])
+     ```
+
+     - parameter event:      the event sent when the session ends
+     - parameter contentId:  what is being measured, such as a video or screen id
+     - parameter properties: properties combined across beats; see `HeartbeatOptions.reducers`
+     - parameter options:    session settings, read when the session starts
+     - returns: the session's heartbeat id, or nil if nothing was recorded
+     */
+    @discardableResult
+    public func heartbeat(
+        event: String, contentId: String? = nil, properties: Properties? = nil,
+        options: HeartbeatOptions = HeartbeatOptions()
+    ) -> String? {
+        if hasOptedOutTracking() { return nil }
+        return heartbeats.beat(
+            event: event, contentId: contentId, properties: properties, options: options,
+            autoBeat: false)
+    }
+
+    /**
+     Starts a session that the SDK beats for you every `options.interval` seconds (10 by default)
+     until `stopHeartbeat(_:properties:)`. Use it when there is no natural tick to call
+     `heartbeat` from. The session is also sent when the app goes to the background.
+
+     ```swift
+     let id = mixpanel.startHeartbeat(event: "Screen Viewed", contentId: "checkout")
+     // ... later
+     mixpanel.stopHeartbeat(id)
+     ```
+
+     - returns: the session's heartbeat id, to pass to `stopHeartbeat(_:properties:)`
+     */
+    @discardableResult
+    public func startHeartbeat(
+        event: String, contentId: String? = nil, properties: Properties? = nil,
+        options: HeartbeatOptions = HeartbeatOptions()
+    ) -> String? {
+        if hasOptedOutTracking() { return nil }
+        return heartbeats.beat(
+            event: event, contentId: contentId, properties: properties, options: options,
+            autoBeat: true)
+    }
+
+    /**
+     Ends a heartbeat session now and sends its event with `$flush_reason` "stop". Works for
+     sessions from both `heartbeat` and `startHeartbeat`.
+
+     - parameter heartbeatId: the id returned when the session began
+     - parameter properties:  final properties to combine before sending
+     */
+    public func stopHeartbeat(_ heartbeatId: String?, properties: Properties? = nil) {
+        guard let heartbeatId, !hasOptedOutTracking() else { return }
+        heartbeats.stop(heartbeatId: heartbeatId, properties: properties)
+    }
+
+    /**
        Retrieves the time elapsed for the named event since time(event:) was called.
 
        - parameter event: the name of the event to be tracked that was passed to time(event:)
@@ -2334,6 +2416,7 @@ extension MixpanelInstance {
        to be sent back to the Mixpanel server.
        */
     public func optOutTracking() {
+        heartbeats.clear()
         trackingQueue.async { [weak self] in
             guard let self = self else { return }
             if self.hierarchicalGroups {

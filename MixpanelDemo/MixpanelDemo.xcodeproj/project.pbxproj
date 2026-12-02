@@ -15,10 +15,6 @@
 		174563BA2DD74E9ABE905B9A /* MixpanelScreenTrackingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3018131FE6FE484786E6788E /* MixpanelScreenTrackingTests.swift */; };
 		1A1B2C3D4E5F60718293A4B0 /* MixpanelFeatureFlagPersistenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A1B2C3D4E5F60718293A4B1 /* MixpanelFeatureFlagPersistenceTests.swift */; };
 		1A1B2C3D4E5F60718293A4B2 /* MixpanelFeatureFlagPersistenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A1B2C3D4E5F60718293A4B1 /* MixpanelFeatureFlagPersistenceTests.swift */; };
-		9E1C0A11B2C3D4E5F6A7B801 /* MixpanelHierarchicalGroupsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E1C0A11B2C3D4E5F6A7B802 /* MixpanelHierarchicalGroupsTests.swift */; };
-		9E1C0A11B2C3D4E5F6A7B803 /* MixpanelHierarchicalGroupsScenariosTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E1C0A11B2C3D4E5F6A7B804 /* MixpanelHierarchicalGroupsScenariosTests.swift */; };
-		9E1C0A11B2C3D4E5F6A7B805 /* MixpanelHierarchicalGroupsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E1C0A11B2C3D4E5F6A7B802 /* MixpanelHierarchicalGroupsTests.swift */; };
-		9E1C0A11B2C3D4E5F6A7B806 /* MixpanelHierarchicalGroupsScenariosTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E1C0A11B2C3D4E5F6A7B804 /* MixpanelHierarchicalGroupsScenariosTests.swift */; };
 		1A1B2C3D4E5F60718293A5B0 /* MixpanelExcludePropertiesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A1B2C3D4E5F60718293A5B1 /* MixpanelExcludePropertiesTests.swift */; };
 		1A1B2C3D4E5F60718293A5B2 /* MixpanelExcludePropertiesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A1B2C3D4E5F60718293A5B1 /* MixpanelExcludePropertiesTests.swift */; };
 		1C4F51DA076AB27BEC78265D /* MixpanelDemoWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13D45F7C0AE3ED4B1DF5F0EF /* MixpanelDemoWatchApp.swift */; };
@@ -63,17 +59,23 @@
 		86F86F2E22460B4F00B69832 /* Mixpanel.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E16C35E41D872045003500AC /* Mixpanel.framework */; };
 		86F86F2F22460B4F00B69832 /* Mixpanel.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = E16C35E41D872045003500AC /* Mixpanel.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		8A2F3B5C1D9E7A4B0C6F8D2E /* AutocaptureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C4D6E8F2A1B3C5D7E0F9A4B /* AutocaptureTests.swift */; };
+		9E1C0A11B2C3D4E5F6A7B801 /* MixpanelHierarchicalGroupsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E1C0A11B2C3D4E5F6A7B802 /* MixpanelHierarchicalGroupsTests.swift */; };
+		9E1C0A11B2C3D4E5F6A7B803 /* MixpanelHierarchicalGroupsScenariosTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E1C0A11B2C3D4E5F6A7B804 /* MixpanelHierarchicalGroupsScenariosTests.swift */; };
+		9E1C0A11B2C3D4E5F6A7B805 /* MixpanelHierarchicalGroupsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E1C0A11B2C3D4E5F6A7B802 /* MixpanelHierarchicalGroupsTests.swift */; };
+		9E1C0A11B2C3D4E5F6A7B806 /* MixpanelHierarchicalGroupsScenariosTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E1C0A11B2C3D4E5F6A7B804 /* MixpanelHierarchicalGroupsScenariosTests.swift */; };
 		A4E1266DF2B6E40D2408CB44 /* AutocaptureUIKitInstrumentedTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41EE1ACA2C88917BC782B4D6 /* AutocaptureUIKitInstrumentedTests.swift */; };
+		A7C1E0F2B3D4A5B6C7D8E9F1 /* HierarchicalGroupsViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C1E0F2B3D4A5B6C7D8E9F0 /* HierarchicalGroupsViewController.swift */; };
 		A88996800DA044B4B1886E99 /* MixpanelScreenTrackingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C8D4E5F3A1B2C7D8E9F0A1B /* MixpanelScreenTrackingTests.swift */; };
+		AB9C889393D22BEEFDB872F3 /* HeartbeatTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A36A0AB787031C7F2C81A4FA /* HeartbeatTests.swift */; };
 		B1AB7B0E940444B7A9B0876A /* MixpanelEventBridgeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DA802B4623D45938280B06A /* MixpanelEventBridgeTests.swift */; };
 		B1AD8EC39EFE /* AutocaptureMenuViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1ACFF63A6F0 /* AutocaptureMenuViewController.swift */; };
-		A7C1E0F2B3D4A5B6C7D8E9F1 /* HierarchicalGroupsViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C1E0F2B3D4A5B6C7D8E9F0 /* HierarchicalGroupsViewController.swift */; };
 		B6C3E0B03160EF7DDB69AAAB /* SwiftUIAutocaptureTestView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A83EAF4BE599F7053770EA4B /* SwiftUIAutocaptureTestView.swift */; };
 		B984558A6D6A347FB5E78676 /* UIKitAutocaptureTestViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 531CEA4F4E84AE3A52284BC0 /* UIKitAutocaptureTestViewController.swift */; };
 		C1A2B3C4D5E6F708192A3B4C /* ComplexUIKitStressTestViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A2B3C4D5E6F708192A3B4C /* ComplexUIKitStressTestViewController.swift */; };
 		C2A2B3C4D5E6F708192A3B4C /* ComplexSwiftUIStressTestView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2A2B3C4D5E6F708192A3B4C /* ComplexSwiftUIStressTestView.swift */; };
 		C5D8E3F2A7B1094C6E2D3F9A /* AutocaptureWalkUpInstrumentedTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3F7A2D19E4C06853D1F7B8A /* AutocaptureWalkUpInstrumentedTests.swift */; };
 		C8E4B1A67D3F520E94A1D6B3 /* DeadClickDetectorCancellationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D5C7E39B420F6D81C4E5A7 /* DeadClickDetectorCancellationTests.swift */; };
+		D5212A02660035CA70D92091 /* HeartbeatDemoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 511EA78EC966D202915A065C /* HeartbeatDemoView.swift */; };
 		E1016E361D3D46DF00075BB7 /* ActionCompleteViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1016E351D3D46DF00075BB7 /* ActionCompleteViewController.swift */; };
 		E12406201D249B2500383635 /* MixpanelBaseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E124061F1D249B2500383635 /* MixpanelBaseTests.swift */; };
 		E146F1941D398D0A00D75B49 /* TrackingViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = E146F1931D398D0A00D75B49 /* TrackingViewController.swift */; };
@@ -239,12 +241,11 @@
 		171E4C1B2DB055A900B7CB11 /* MixpanelFeatureFlagTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MixpanelFeatureFlagTests.swift; sourceTree = "<group>"; };
 		174205512F15A7210031EEDC /* MixpanelDeviceIdProviderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MixpanelDeviceIdProviderTests.swift; sourceTree = "<group>"; };
 		1A1B2C3D4E5F60718293A4B1 /* MixpanelFeatureFlagPersistenceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MixpanelFeatureFlagPersistenceTests.swift; sourceTree = "<group>"; };
-		9E1C0A11B2C3D4E5F6A7B802 /* MixpanelHierarchicalGroupsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MixpanelHierarchicalGroupsTests.swift; sourceTree = "<group>"; };
-		9E1C0A11B2C3D4E5F6A7B804 /* MixpanelHierarchicalGroupsScenariosTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MixpanelHierarchicalGroupsScenariosTests.swift; sourceTree = "<group>"; };
 		1A1B2C3D4E5F60718293A5B1 /* MixpanelExcludePropertiesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MixpanelExcludePropertiesTests.swift; sourceTree = "<group>"; };
 		2D5E6F7A8B9C0D1E2F3A4B5C /* MixpanelScreenTrackingTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MixpanelScreenTrackingTests.swift; sourceTree = "<group>"; };
 		3018131FE6FE484786E6788E /* MixpanelScreenTrackingTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MixpanelScreenTrackingTests.swift; sourceTree = "<group>"; };
 		41EE1ACA2C88917BC782B4D6 /* AutocaptureUIKitInstrumentedTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AutocaptureUIKitInstrumentedTests.swift; sourceTree = "<group>"; };
+		511EA78EC966D202915A065C /* HeartbeatDemoView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HeartbeatDemoView.swift; sourceTree = "<group>"; };
 		51DD56891D3077390045D3DB /* LoggerTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoggerTests.swift; sourceTree = "<group>"; };
 		531CEA4F4E84AE3A52284BC0 /* UIKitAutocaptureTestViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = UIKitAutocaptureTestViewController.swift; sourceTree = "<group>"; };
 		60CB587023D77F9200F1632B /* LoginViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginViewController.swift; sourceTree = "<group>"; };
@@ -298,11 +299,14 @@
 		8C72DDD552B64791AD52E1DC /* MixpanelEventBridgeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MixpanelEventBridgeTests.swift; sourceTree = "<group>"; };
 		9C4D6E8F2A1B3C5D7E0F9A4B /* AutocaptureTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AutocaptureTests.swift; sourceTree = "<group>"; };
 		9C8D4E5F3A1B2C7D8E9F0A1B /* MixpanelScreenTrackingTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MixpanelScreenTrackingTests.swift; sourceTree = "<group>"; };
+		9E1C0A11B2C3D4E5F6A7B802 /* MixpanelHierarchicalGroupsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MixpanelHierarchicalGroupsTests.swift; sourceTree = "<group>"; };
+		9E1C0A11B2C3D4E5F6A7B804 /* MixpanelHierarchicalGroupsScenariosTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MixpanelHierarchicalGroupsScenariosTests.swift; sourceTree = "<group>"; };
 		A1D5C7E39B420F6D81C4E5A7 /* DeadClickDetectorCancellationTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DeadClickDetectorCancellationTests.swift; sourceTree = "<group>"; };
+		A36A0AB787031C7F2C81A4FA /* HeartbeatTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HeartbeatTests.swift; sourceTree = "<group>"; };
+		A7C1E0F2B3D4A5B6C7D8E9F0 /* HierarchicalGroupsViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HierarchicalGroupsViewController.swift; sourceTree = "<group>"; };
 		A83EAF4BE599F7053770EA4B /* SwiftUIAutocaptureTestView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SwiftUIAutocaptureTestView.swift; sourceTree = "<group>"; };
 		B0454269B91B8DAD46D580E9 /* MixpanelAutomaticEventsTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MixpanelAutomaticEventsTests.swift; sourceTree = "<group>"; };
 		B1ACFF63A6F0 /* AutocaptureMenuViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutocaptureMenuViewController.swift; sourceTree = "<group>"; };
-		A7C1E0F2B3D4A5B6C7D8E9F0 /* HierarchicalGroupsViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HierarchicalGroupsViewController.swift; sourceTree = "<group>"; };
 		B34EFF52AF7D4D6BACA89305 /* MixpanelEventBridgeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MixpanelEventBridgeTests.swift; sourceTree = "<group>"; };
 		B3F7A2D19E4C06853D1F7B8A /* AutocaptureWalkUpInstrumentedTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AutocaptureWalkUpInstrumentedTests.swift; sourceTree = "<group>"; };
 		B8CB35093BFE9323CA6D6A60 /* ContentView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
@@ -590,6 +594,7 @@
 				F1A1B1C1D1E1F101A2B2C2D3 /* SwiftUIWalkUpTestView.swift */,
 				F2A2B2C2D2E2F202A3B3C3D4 /* UIKitWalkUpTestViewController.swift */,
 				A7C1E0F2B3D4A5B6C7D8E9F0 /* HierarchicalGroupsViewController.swift */,
+				511EA78EC966D202915A065C /* HeartbeatDemoView.swift */,
 			);
 			path = MixpanelDemo;
 			sourceTree = "<group>";
@@ -621,6 +626,7 @@
 				B3F7A2D19E4C06853D1F7B8A /* AutocaptureWalkUpInstrumentedTests.swift */,
 				73B0A4D17C3AB8AF617801F4 /* AutocaptureSwiftUIInstrumentedTests.swift */,
 				A1D5C7E39B420F6D81C4E5A7 /* DeadClickDetectorCancellationTests.swift */,
+				A36A0AB787031C7F2C81A4FA /* HeartbeatTests.swift */,
 			);
 			path = MixpanelDemoTests;
 			sourceTree = "<group>";
@@ -1105,6 +1111,7 @@
 				F1A1B1C1D1E1F101A2B2C2D2 /* SwiftUIWalkUpTestView.swift in Sources */,
 				F2A2B2C2D2E2F202A3B3C3D3 /* UIKitWalkUpTestViewController.swift in Sources */,
 				A7C1E0F2B3D4A5B6C7D8E9F1 /* HierarchicalGroupsViewController.swift in Sources */,
+				D5212A02660035CA70D92091 /* HeartbeatDemoView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1135,6 +1142,7 @@
 				A4E1266DF2B6E40D2408CB44 /* AutocaptureUIKitInstrumentedTests.swift in Sources */,
 				C5D8E3F2A7B1094C6E2D3F9A /* AutocaptureWalkUpInstrumentedTests.swift in Sources */,
 				7E01564E4913076E148AE9E1 /* AutocaptureSwiftUIInstrumentedTests.swift in Sources */,
+				AB9C889393D22BEEFDB872F3 /* HeartbeatTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

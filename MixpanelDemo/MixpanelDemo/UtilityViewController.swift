@@ -22,6 +22,7 @@ class UtilityViewController: UIViewController, UITableViewDelegate, UITableViewD
         "Archive",
         "Flush",
         "In-App Purchase",
+        "Heartbeat",
     ]
 
     override func viewDidLoad() {
@@ -74,6 +75,10 @@ class UtilityViewController: UIViewController, UITableViewDelegate, UITableViewD
                 descStr = "Flushed Data"
             case 4:
                 IAPFlow()
+            case 5:
+                let demo = UIHostingController(rootView: NavigationView { HeartbeatDemoView() })
+                present(demo, animated: true)
+                return
             default:
                 break
         }

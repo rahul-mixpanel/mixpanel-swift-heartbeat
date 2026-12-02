@@ -25,7 +25,7 @@ Pod::Spec.new do |s|
     'Sources/Flush.swift', 'Sources/Track.swift', 'Sources/People.swift', 'Sources/AutomaticEvents.swift',
     'Sources/Group.swift', 'Sources/ReadWriteLock.swift', 'Sources/SessionMetadata.swift', 'Sources/MPDB.swift', 'Sources/MixpanelPersistence.swift', 'Sources/CustomOperators.swift',
     'Sources/Data+Compression.swift', 'Sources/MixpanelOptions.swift', 'Sources/FeatureFlags.swift',
-    'Sources/Autocapture.swift', 'Sources/Autocapture/AutocaptureOptions.swift']
+    'Sources/Autocapture.swift', 'Sources/Autocapture/AutocaptureOptions.swift', 'Sources/Heartbeat.swift']
     
   # Autocapture implementation is iOS-only: every file below is wrapped in `#if os(iOS)`,
   # so it is added to the iOS source lists only. AutocaptureOptions.swift stays in
