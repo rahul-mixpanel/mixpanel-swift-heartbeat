@@ -227,6 +227,7 @@ final class HeartbeatTests: XCTestCase {
 
         let props = recorder.all[0].props
         XCTAssertEqual(props["$duration"] as? Double, 20)
+        XCTAssertEqual(props["$paused_duration"] as? Double, 310)
         XCTAssertEqual(props["$heartbeats"] as? Int, 5)
         XCTAssertEqual(props["seeks"] as? Int, 1)
         XCTAssertEqual(props["$flush_reason"] as? String, "stop")
@@ -296,6 +297,36 @@ final class HeartbeatTests: XCTestCase {
 
         manager.flushAll(reason: .background)
         XCTAssertEqual(recorder.all[1].props["$duration"] as? Double, 7)
+        XCTAssertEqual(recorder.all[1].props["$paused_duration"] as? Double, 50, "open pause counts up to the flush")
+    }
+
+    func testPausedDurationAddsEveryPauseAndSurvivesAKill() {
+        let options = HeartbeatOptions(interval: 0.05)
+        let id = beat(options: options)!
+        clock.now += 2
+        manager.pause(heartbeatId: id, properties: nil)
+        clock.now += 3
+        manager.resume(heartbeatId: id)
+
+        clock.now += 1
+        manager.pause(heartbeatId: id, properties: nil)
+        clock.now += 30
+        waitFor(0.2)  // a pause tick saves the session as still paused at +30
+        waitForDisk()
+
+        let relaunched = makeManager()
+        relaunched.recover()
+        waitForSends(1)
+        let props = recorder.all[0].props
+        XCTAssertEqual(props["$paused_duration"] as? Double, 33)
+        XCTAssertEqual(props["$duration"] as? Double, 3)
+    }
+
+    func testNeverPausedSessionHasZeroPausedDuration() {
+        let id = beat()!
+        clock.now += 4
+        manager.stop(heartbeatId: id, properties: nil)
+        XCTAssertEqual(recorder.all[0].props["$paused_duration"] as? Double, 0)
     }
 
     // MARK: - Manual beats by id

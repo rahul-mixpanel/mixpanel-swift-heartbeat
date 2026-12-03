@@ -179,7 +179,11 @@ final class HeartbeatManager {
     /// Ends and sends every open session, e.g. on background or reset.
     func flushAll(reason: FlushReason) {
         lock.lock()
-        let events = sessions.values.map { end($0, reason: reason) }
+        let now = clock()
+        let events = sessions.values.map { session -> (String, Properties) in
+            session.touchPaused(at: now)
+            return end(session, reason: reason)
+        }
         lock.unlock()
         events.forEach(send)
     }
@@ -256,7 +260,7 @@ final class HeartbeatManager {
         }
         let now = clock()
         if session.paused {
-            session.pauseTick()
+            session.pauseTick(at: now)
             schedule(session)
             persist(session)
             lock.unlock()
@@ -316,6 +320,8 @@ extension HeartbeatManager {
         var lastBeat: TimeInterval
         var paused = false
         var pauseProps: Properties?  // folded in on each tick while paused
+        var pausedAt: TimeInterval = 0  // start of the current pause
+        var pausedTotal: TimeInterval = 0  // finished pauses
         var beats = 0
         var timer: DispatchWorkItem?
 
@@ -342,18 +348,21 @@ extension HeartbeatManager {
             guard !paused else { return }
             lastBeat = max(lastBeat, now)
             active += max(0, now - start)
+            pausedAt = now
             paused = true
         }
 
         func resume(at now: TimeInterval) {
             guard paused else { return }
             paused = false
+            pausedTotal += max(0, now - pausedAt)
             start = now
             lastBeat = max(lastBeat, now)
         }
 
         /// Pause tick: numbers in `pauseProps` are added, everything else replaced.
-        func pauseTick() {
+        func pauseTick(at now: TimeInterval) {
+            touchPaused(at: now)
             pauseProps?.forEach { name, value in
                 props[name] = Self.add(props[name], value) ?? Self.capped(value)
             }
@@ -375,6 +384,17 @@ extension HeartbeatManager {
         /// Active time: completed stretches plus the open one, up to the last beat.
         var duration: TimeInterval {
             active + (paused ? 0 : max(0, lastBeat - start))
+        }
+
+        /// Paused time: finished pauses plus an open one, up to the last time the session was seen.
+        var pausedDuration: TimeInterval {
+            pausedTotal + (paused ? max(0, lastBeat - pausedAt) : 0)
+        }
+
+        /// Marks a paused session as still open at `now`, so an open pause counts up to here.
+        /// Doesn't touch `$duration`, which ignores `lastBeat` while paused.
+        func touchPaused(at now: TimeInterval) {
+            if paused { lastBeat = max(lastBeat, now) }
         }
 
         private func merge(_ name: String, _ value: Any) {
@@ -439,6 +459,7 @@ extension HeartbeatManager {
             p["$heartbeat_id"] = id
             if let contentId { p["$contentId"] = contentId }
             p["$duration"] = (duration * 1000).rounded() / 1000
+            p["$paused_duration"] = (pausedDuration * 1000).rounded() / 1000
             p["$heartbeats"] = beats
             p["$flush_reason"] = reason.rawValue
             p["time"] = (lastBeat * 1000).rounded()
@@ -452,6 +473,7 @@ extension HeartbeatManager {
                 "key": key, "id": id, "insertId": insertId, "event": eventName,
                 "timeout": timeout, "interval": interval, "autoBeat": autoBeat,
                 "start": start, "active": active, "paused": paused, "last": lastBeat,
+                "pausedAt": pausedAt, "pausedTotal": pausedTotal,
                 "beats": beats, "reducers": reducers.mapValues(\.rawValue), "counts": counts,
                 "props": props,
             ]
@@ -478,6 +500,8 @@ extension HeartbeatManager {
             self.start = start
             self.active = json["active"] as? TimeInterval ?? 0
             self.paused = json["paused"] as? Bool ?? false
+            self.pausedAt = json["pausedAt"] as? TimeInterval ?? last
+            self.pausedTotal = json["pausedTotal"] as? TimeInterval ?? 0
             self.pauseProps = (json["pauseProps"] as? InternalProperties)?.compactMapValues { $0 as? MixpanelType }
             self.lastBeat = last
             self.beats = json["beats"] as? Int ?? 0

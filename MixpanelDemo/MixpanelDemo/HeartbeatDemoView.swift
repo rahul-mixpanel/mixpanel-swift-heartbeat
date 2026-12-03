@@ -248,7 +248,7 @@ struct HeartbeatDemoView: View {
     /// Heartbeat fields and the demo's own properties; hides the SDK's device properties.
     private static func isShown(_ key: String) -> Bool {
         [
-            "$heartbeat_id", "$contentId", "$duration", "$heartbeats", "$flush_reason", "title",
+            "$heartbeat_id", "$contentId", "$duration", "$paused_duration", "$heartbeats", "$flush_reason", "title",
             "quality", "quality_changes", "seeks", "max_position_s", "paused_s", "player_state",
             "completed",
         ].contains(key)

@@ -27,7 +27,7 @@ mixpanel.heartbeat(event: "Video Watched", properties: ["seeks": 1],
                    options: HeartbeatOptions(heartbeatId: id))
 ```
 
-Pause and resume. Paused time isn't counted, and while paused the timer keeps ticking and adds the properties you pass on every tick (numbers incremented, strings replaced):
+Pause and resume. Paused time isn't counted in `$duration` and is sent as `$paused_duration`. While paused the timer keeps ticking and adds the properties you pass on every tick (numbers incremented, strings replaced):
 
 ```swift
 mixpanel.pauseHeartbeat(id, properties: ["paused_s": 10, "player_state": "paused"])
@@ -57,6 +57,7 @@ Mixpanel.initialize(options: MixpanelOptions(token: token, heartbeatFlushOnBackg
 | `$heartbeat_id` | The session id: yours if you passed one, otherwise a UUID. Returned by every call. |
 | `$contentId` | The content id you passed, if any. |
 | `$duration` | Active seconds from the first beat to the last, not counting paused time. |
+| `$paused_duration` | Seconds spent paused, exact (not rounded to pause ticks). An open pause counts up to the stop or flush, or to the last pause tick saved before a kill. `0` if never paused. |
 | `$heartbeats` | Number of beats. Pause ticks aren't beats. |
 | `$flush_reason` | `timeout`, `stop`, `background`, `reset` or `recovered`. |
 | `time`, `$insert_id` | The time of the last beat, and a stable id so retries are deduplicated. |
@@ -112,7 +113,7 @@ completed:        false
 
 ## Status
 
-- `HeartbeatTests`: 24 tests pass. They cover pause ticks, manual beats by id, catching up after suspension, the background option and recovery.
+- `HeartbeatTests`: 26 tests pass. They cover pause ticks, manual beats by id, catching up after suspension, the background option and recovery.
 - The full `MixpanelDemoTests` suite passes on the iPhone 16 (iOS 18.4) simulator, except for 4 tests that also fail on unmodified upstream code there: `AutocaptureSwiftUIInstrumentedTests.testSwiftUIButtonWithLabel_LabelIsCaptured`, and 3 tests (`testValidPropertiesTrack`, `testValidSuperProperties`, `testPeopleTrackChargeWithTime`) that crash because the test helper can't parse a "PDT" date on that simulator.
 - The demo screen was run end to end on a simulator (see the example event above).
 
