@@ -870,11 +870,16 @@ open class MixpanelInstance: CustomDebugStringConvertible, FlushDelegate, AEDele
 
     #if !os(OSX) && !os(watchOS)
     @objc private func applicationDidEnterBackground(_ notification: Notification) {
-        guard let sharedApplication = MixpanelInstance.sharedUIApplication() else {
+        if hasOptedOutTracking() {
             return
         }
 
-        if hasOptedOutTracking() {
+        // Send open heartbeat sessions before the flush below picks up the queue.
+        if options.heartbeatFlushOnBackground {
+            heartbeats.flushAll(reason: .background)
+        }
+
+        guard let sharedApplication = MixpanelInstance.sharedUIApplication() else {
             return
         }
 
@@ -889,8 +894,6 @@ open class MixpanelInstance: CustomDebugStringConvertible, FlushDelegate, AEDele
 
         taskId = sharedApplication.beginBackgroundTask(expirationHandler: completionHandler)
 
-        // Send open heartbeat sessions before the flush below picks up the queue.
-        heartbeats.flushAll(reason: .background)
 
         // Ensure that any session replay ID is cleared when the app enters the background
         unregisterSuperProperty("$mp_replay_id")
@@ -1963,11 +1966,16 @@ extension MixpanelInstance {
 
      Call it on a timer or a player tick. Beats with the same event name and content id (or the
      same `options.heartbeatId`) form one session. The SDK keeps a running total on the device and
-     sends **one** event when no beat arrives for `options.timeout` (30s by default), the app goes
-     to the background, `reset()` is called, or on the next launch if the app was killed.
+     sends **one** event when no beat arrives for `options.timeout` (30s by default), `reset()` is
+     called, on the next launch if the app was killed, or on background if
+     `MixpanelOptions.heartbeatFlushOnBackground` is set.
+
+     To add a beat to a session that is already running, such as one from `startHeartbeat` on a
+     player state change, pass its id as `options.heartbeatId`. The beat joins that session (the
+     event name and content id are then ignored) and doesn't change its interval or timeout.
 
      The event carries the aggregated properties plus `$heartbeat_id`, `$contentId`, `$duration`
-     (seconds from first to last beat), `$heartbeats` and `$flush_reason`.
+     (active seconds from first to last beat), `$heartbeats` and `$flush_reason`.
 
      ```swift
      mixpanel.heartbeat(event: "Video Watched", contentId: videoId, properties: ["rebuffer_ms": 120])
@@ -1993,7 +2001,7 @@ extension MixpanelInstance {
     /**
      Starts a session that the SDK beats for you every `options.interval` seconds (10 by default)
      until `stopHeartbeat(_:properties:)`. Use it when there is no natural tick to call
-     `heartbeat` from. The session is also sent when the app goes to the background.
+     `heartbeat` from.
 
      ```swift
      let id = mixpanel.startHeartbeat(event: "Screen Viewed", contentId: "checkout")
@@ -2027,19 +2035,27 @@ extension MixpanelInstance {
     }
 
     /**
-     Pauses a heartbeat session, e.g. when the user pauses a video. While paused the session
-     doesn't time out, `startHeartbeat` stops beating, and the time doesn't count toward
-     `$duration`. The session is still sent on stop, background or reset.
+     Pauses a heartbeat session, e.g. when the user pauses a video. Paused time doesn't count
+     toward `$duration` and the session doesn't time out. Its timer keeps ticking every interval
+     until `resumeHeartbeat` or `stopHeartbeat`, and each tick adds `properties` to the session:
+     numbers are incremented by the given value and strings replaced.
+
+     ```swift
+     // Counts 10s pause ticks into paused_s
+     mixpanel.pauseHeartbeat(id, properties: ["paused_s": 10, "state": "paused"])
+     ```
 
      - parameter heartbeatId: the id returned when the session began
+     - parameter properties:  properties added on each tick while paused
      */
-    public func pauseHeartbeat(_ heartbeatId: String?) {
+    public func pauseHeartbeat(_ heartbeatId: String?, properties: Properties? = nil) {
         guard let heartbeatId, !hasOptedOutTracking() else { return }
-        heartbeats.pause(heartbeatId: heartbeatId)
+        heartbeats.pause(heartbeatId: heartbeatId, properties: properties)
     }
 
     /**
-     Resumes a paused heartbeat session. A `heartbeat` call for a paused session also resumes it.
+     Resumes a paused heartbeat session. Beats sent to a paused session are recorded but don't
+     resume it.
 
      - parameter heartbeatId: the id returned when the session began
      */

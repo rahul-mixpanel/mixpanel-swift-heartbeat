@@ -25,7 +25,8 @@ public struct HeartbeatOptions {
     }
 
     /// Your own id for the session, such as a player session id. Use it when two sessions can
-    /// share an event name and content id. Defaults to an SDK-generated UUID.
+    /// share an event name and content id, or pass the id of a running session (even an
+    /// SDK-generated one) to add a beat to it. Defaults to an SDK-generated UUID.
     public var heartbeatId: String?
     /// Seconds without a beat before a `heartbeat()` session is sent.
     public var timeout: TimeInterval
@@ -68,7 +69,7 @@ final class HeartbeatManager {
 
     private let lock = NSLock()
     private var sessions: [String: Session] = [:]
-    private let queue: DispatchQueue
+    let queue: DispatchQueue  // internal so tests can wait for writes
     private let tracker: Tracker
     private let clock: () -> TimeInterval
     private let defaults: UserDefaults?
@@ -100,26 +101,40 @@ final class HeartbeatManager {
         }
         let key = options.heartbeatId.map { "id:\($0)" } ?? "\(event)\u{0}\(contentId ?? "")"
 
+        var expired: (String, Properties)?
+        defer { expired.map(send) }
         lock.lock()
         defer { lock.unlock() }
+        let now = clock()
+        // A custom id finds any open session with that id, including an SDK-generated one.
+        var existing = options.heartbeatId.map(find) ?? sessions[key]
+        if let stale = existing, stale.expired(at: now) {
+            // Its timer was held up (e.g. the app was suspended); it ended at its last beat.
+            expired = end(stale, reason: .timeout)
+            existing = nil
+        }
         let session: Session
-        if let existing = sessions[key] {
+        if let existing {
             session = existing
         } else {
             guard sessions.count < Self.maxSessions else {
                 MixpanelLogger.warn(message: "Too many open heartbeat sessions; dropping \(event)")
                 return nil
             }
-            session = Session(key: key, event: event, contentId: contentId, options: options, now: clock())
+            session = Session(key: key, event: event, contentId: contentId, options: options, now: now)
             sessions[key] = session
         }
-        session.resume(at: clock())
-        if autoBeat && !session.autoBeat {
+        let startsAutoBeat = autoBeat && !session.autoBeat
+        if startsAutoBeat {
             session.autoBeat = true
             session.interval = options.interval
         }
-        session.record(at: clock(), properties)
-        schedule(session)
+        session.skipGap(at: now)
+        session.record(at: now, properties)
+        // A manual beat into an auto-beat or paused session keeps that session's cadence.
+        if existing == nil || startsAutoBeat || (!session.autoBeat && !session.paused) {
+            schedule(session)
+        }
         persist(session)
         return session.id
     }
@@ -138,13 +153,15 @@ final class HeartbeatManager {
     }
 
     /// Stops the clock for a session: no timeout, no auto beats, no `$duration`.
-    func pause(heartbeatId: String) {
+    /// Until resumed or stopped it doesn't time out, and every interval its timer folds
+    /// `properties` in (numbers incremented, strings replaced).
+    func pause(heartbeatId: String, properties: Properties?) {
         lock.lock()
         defer { lock.unlock() }
-        guard let session = findOpen(heartbeatId), !session.paused else { return }
+        guard let session = findOpen(heartbeatId) else { return }
         session.pause(at: clock())
-        session.timer?.cancel()
-        session.timer = nil
+        session.pauseProps = properties
+        schedule(session)
         persist(session)
     }
 
@@ -154,6 +171,7 @@ final class HeartbeatManager {
         defer { lock.unlock() }
         guard let session = findOpen(heartbeatId), session.paused else { return }
         session.resume(at: clock())
+        session.pauseProps = nil
         schedule(session)
         persist(session)
     }
@@ -197,8 +215,13 @@ final class HeartbeatManager {
     // MARK: - Private
 
     /// Must hold `lock`.
+    private func find(_ heartbeatId: String) -> Session? {
+        sessions.values.first { $0.id == heartbeatId }
+    }
+
+    /// Must hold `lock`.
     private func findOpen(_ heartbeatId: String) -> Session? {
-        if let session = sessions.values.first(where: { $0.id == heartbeatId }) { return session }
+        if let session = find(heartbeatId) { return session }
         MixpanelLogger.warn(message: "No open heartbeat session \(heartbeatId)")
         return nil
     }
@@ -221,18 +244,25 @@ final class HeartbeatManager {
         }
         session.timer = timer
         queue.asyncAfter(
-            deadline: .now() + (session.autoBeat ? session.interval : session.timeout),
+            deadline: .now() + (session.autoBeat || session.paused ? session.interval : session.timeout),
             execute: timer)
     }
 
     private func onTimer(_ session: Session) {
         lock.lock()
-        guard sessions[session.key] === session, !session.paused else {
+        guard sessions[session.key] === session else {
             lock.unlock()
             return
         }
-        if session.autoBeat {
-            session.record(at: clock(), nil)
+        let now = clock()
+        if session.paused {
+            session.pauseTick()
+            schedule(session)
+            persist(session)
+            lock.unlock()
+        } else if session.autoBeat {
+            session.skipGap(at: now)
+            session.record(at: now, nil)
             schedule(session)
             persist(session)
             lock.unlock()
@@ -285,6 +315,7 @@ extension HeartbeatManager {
         var active: TimeInterval = 0  // time counted before the current stretch
         var lastBeat: TimeInterval
         var paused = false
+        var pauseProps: Properties?  // folded in on each tick while paused
         var beats = 0
         var timer: DispatchWorkItem?
 
@@ -319,6 +350,26 @@ extension HeartbeatManager {
             paused = false
             start = now
             lastBeat = max(lastBeat, now)
+        }
+
+        /// Pause tick: numbers in `pauseProps` are added, everything else replaced.
+        func pauseTick() {
+            pauseProps?.forEach { name, value in
+                props[name] = Self.add(props[name], value) ?? Self.capped(value)
+            }
+        }
+
+        /// A tick session whose timeout passed without its timer firing.
+        func expired(at now: TimeInterval) -> Bool {
+            !paused && !autoBeat && now - lastBeat >= timeout
+        }
+
+        /// An auto-beat session that missed beats was suspended with the app; leave that gap
+        /// out of `$duration` instead of counting it as activity.
+        func skipGap(at now: TimeInterval) {
+            guard !paused, autoBeat, now - lastBeat > 2 * interval else { return }
+            active += max(0, lastBeat - start)
+            start = now
         }
 
         /// Active time: completed stretches plus the open one, up to the last beat.
@@ -395,14 +446,18 @@ extension HeartbeatManager {
             return (eventName, p.compactMapValues { $0 as? MixpanelType })
         }
 
+        /// Optional fields are left out when nil; JSONHandler would turn NSNull into "<null>".
         var json: InternalProperties {
-            [
+            var json: InternalProperties = [
                 "key": key, "id": id, "insertId": insertId, "event": eventName,
-                "contentId": contentId ?? NSNull(), "timeout": timeout, "interval": interval,
-                "autoBeat": autoBeat, "start": start, "active": active, "paused": paused,
-                "last": lastBeat, "beats": beats,
-                "reducers": reducers.mapValues(\.rawValue), "counts": counts, "props": props,
+                "timeout": timeout, "interval": interval, "autoBeat": autoBeat,
+                "start": start, "active": active, "paused": paused, "last": lastBeat,
+                "beats": beats, "reducers": reducers.mapValues(\.rawValue), "counts": counts,
+                "props": props,
             ]
+            json["contentId"] = contentId
+            json["pauseProps"] = pauseProps
+            return json
         }
 
         init?(json: InternalProperties) {
@@ -423,6 +478,7 @@ extension HeartbeatManager {
             self.start = start
             self.active = json["active"] as? TimeInterval ?? 0
             self.paused = json["paused"] as? Bool ?? false
+            self.pauseProps = (json["pauseProps"] as? InternalProperties)?.compactMapValues { $0 as? MixpanelType }
             self.lastBeat = last
             self.beats = json["beats"] as? Int ?? 0
             self.counts = json["counts"] as? [String: Int] ?? [:]

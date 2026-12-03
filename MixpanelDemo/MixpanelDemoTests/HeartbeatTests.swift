@@ -87,11 +87,12 @@ final class HeartbeatTests: XCTestCase {
     // MARK: - Aggregation
 
     func testBeatsAggregateAndFlushAfterTimeout() {
+        // Clock steps stay under the timeout, or the beat would find the session expired.
         let options = HeartbeatOptions(timeout: 0.2)
         let id = beat("Video Watched", "ep_1", ["rebuffer_ms": 400], options: options)
-        clock.now += 10
+        clock.now += 0.05
         beat("Video Watched", "ep_1", ["rebuffer_ms": 250], options: options)
-        clock.now += 10
+        clock.now += 0.05
         XCTAssertEqual(beat("Video Watched", "ep_1", options: options), id)
 
         waitForSends(1)
@@ -99,7 +100,7 @@ final class HeartbeatTests: XCTestCase {
         XCTAssertEqual(event.name, "Video Watched")
         XCTAssertEqual(event.props["$heartbeat_id"] as? String, id)
         XCTAssertEqual(event.props["$contentId"] as? String, "ep_1")
-        XCTAssertEqual(event.props["$duration"] as? Double, 20)
+        XCTAssertEqual(event.props["$duration"] as? Double, 0.1)
         XCTAssertEqual(event.props["$heartbeats"] as? Int, 3)
         XCTAssertEqual(event.props["rebuffer_ms"] as? Int, 650)
         XCTAssertEqual(event.props["$flush_reason"] as? String, "timeout")
@@ -207,35 +208,54 @@ final class HeartbeatTests: XCTestCase {
     // MARK: - Pause / resume
 
     func testPausedTickSessionNeverTimesOutAndSkipsPausedTime() {
-        let options = HeartbeatOptions(timeout: 0.1)
+        // Real-time timeouts while paused are covered by testResumedTickSessionTimesOutAgain.
+        let options = HeartbeatOptions(timeout: 30)
         let id = beat("Video", "v", options: options)!
         clock.now += 10
         beat("Video", "v", options: options)
         clock.now += 2
-        manager.pause(heartbeatId: id)  // 12s active
+        manager.pause(heartbeatId: id, properties: nil)  // 12s active
         clock.now += 300
-        waitFor(0.3)
-        XCTAssertTrue(recorder.all.isEmpty, "paused sessions don't time out")
 
+        XCTAssertEqual(beat("Video", "v", ["seeks": 1], options: options), id)
+        clock.now += 10  // a beat while paused doesn't resume or add time
         manager.resume(heartbeatId: id)
         clock.now += 5
         beat("Video", "v", options: options)
         clock.now += 3
-        manager.pause(heartbeatId: id)  // +8s
-        clock.now += 60
-        XCTAssertEqual(beat("Video", "v", options: options), id, "a beat resumes a paused session")
-        clock.now += 4
-        manager.stop(heartbeatId: id, properties: nil)  // +4s
+        manager.stop(heartbeatId: id, properties: nil)  // +8s
 
         let props = recorder.all[0].props
-        XCTAssertEqual(props["$duration"] as? Double, 24)
+        XCTAssertEqual(props["$duration"] as? Double, 20)
         XCTAssertEqual(props["$heartbeats"] as? Int, 5)
+        XCTAssertEqual(props["seeks"] as? Int, 1)
         XCTAssertEqual(props["$flush_reason"] as? String, "stop")
+    }
+
+    func testPauseTicksIncrementNumbersAndReplaceStrings() {
+        let options = HeartbeatOptions(interval: 0.1)
+        let id = beat(["state": "playing"], options: options)!
+        clock.now += 4
+        manager.pause(heartbeatId: id, properties: ["paused_s": 10, "state": "paused"])
+        waitFor(0.35)  // 3 pause ticks
+        manager.resume(heartbeatId: id)
+        waitFor(0.3)   // none after resume
+        clock.now += 20
+        beat(["state": "playing"])
+        manager.stop(heartbeatId: id, properties: nil)
+
+        let props = recorder.all[0].props
+        let pausedSeconds = props["paused_s"] as? Int ?? 0
+        XCTAssertGreaterThanOrEqual(pausedSeconds, 20, "a pause tick every 0.1s for ~0.35s")
+        XCTAssertEqual(pausedSeconds % 10, 0)
+        XCTAssertEqual(props["state"] as? String, "playing")
+        XCTAssertEqual(props["$duration"] as? Double, 24)
+        XCTAssertEqual(props["$heartbeats"] as? Int, 3)
     }
 
     func testResumedTickSessionTimesOutAgain() {
         let id = beat(options: HeartbeatOptions(timeout: 0.1))!
-        manager.pause(heartbeatId: id)
+        manager.pause(heartbeatId: id, properties: nil)
         waitFor(0.3)
         XCTAssertTrue(recorder.all.isEmpty)
         manager.resume(heartbeatId: id)
@@ -245,7 +265,7 @@ final class HeartbeatTests: XCTestCase {
 
     func testPausedAutoBeatSessionStopsBeating() {
         let id = beat("Read", "a", options: HeartbeatOptions(interval: 0.05), autoBeat: true)!
-        manager.pause(heartbeatId: id)
+        manager.pause(heartbeatId: id, properties: nil)
         clock.now += 100
         waitFor(0.3)
         manager.resume(heartbeatId: id)
@@ -258,12 +278,12 @@ final class HeartbeatTests: XCTestCase {
     }
 
     func testPauseIgnoresUnknownIdsAndPausedSessionsFlushAndRecover() {
-        manager.pause(heartbeatId: "unknown")
+        manager.pause(heartbeatId: "unknown", properties: nil)
         manager.resume(heartbeatId: "unknown")
         let id = beat()!
         clock.now += 7
-        manager.pause(heartbeatId: id)
-        manager.pause(heartbeatId: id)  // no-op
+        manager.pause(heartbeatId: id, properties: nil)
+        manager.pause(heartbeatId: id, properties: nil)  // no-op
         clock.now += 50
         waitForDisk()
 
@@ -276,6 +296,67 @@ final class HeartbeatTests: XCTestCase {
 
         manager.flushAll(reason: .background)
         XCTAssertEqual(recorder.all[1].props["$duration"] as? Double, 7)
+    }
+
+    // MARK: - Manual beats by id
+
+    func testManualBeatJoinsRunningSessionByGeneratedId() {
+        let id = beat("Video Watched", "v1", ["seeks": 0], options: HeartbeatOptions(interval: 60), autoBeat: true)!
+        clock.now += 5
+        let byId = HeartbeatOptions(heartbeatId: id)
+        XCTAssertEqual(beat("Player State", nil, ["seeks": 1, "state": "buffering"], options: byId), id)
+        clock.now += 5
+        beat("Player State", nil, ["seeks": 1], options: byId)
+        manager.stop(heartbeatId: id, properties: nil)
+
+        XCTAssertEqual(recorder.all.count, 1)
+        let event = recorder.all[0]
+        XCTAssertEqual(event.name, "Video Watched")
+        XCTAssertEqual(event.props["$heartbeat_id"] as? String, id)
+        XCTAssertEqual(event.props["seeks"] as? Int, 2)
+        XCTAssertEqual(event.props["state"] as? String, "buffering")
+        XCTAssertEqual(event.props["$heartbeats"] as? Int, 4)
+        XCTAssertEqual(event.props["$duration"] as? Double, 10)
+    }
+
+    func testManualBeatDoesNotResetAutoBeatInterval() {
+        let id = beat("Read", "a", options: HeartbeatOptions(interval: 0.2), autoBeat: true)!
+        let byId = HeartbeatOptions(heartbeatId: id)
+        for _ in 0..<4 {
+            waitFor(0.06)
+            beat("Read", nil, options: byId)
+        }
+        waitFor(0.05)  // ~0.29s in: the 0.2s auto beat happened despite manual beats
+        manager.stop(heartbeatId: id, properties: nil)
+        XCTAssertGreaterThanOrEqual(recorder.all[0].props["$heartbeats"] as? Int ?? 0, 7)
+    }
+
+    // MARK: - Suspension
+
+    func testLateTickSessionEndsAtItsLastBeat() {
+        beat()
+        clock.now += 5
+        beat()
+        clock.now += 3600  // the timer was held up (app suspended) and hasn't fired
+        let next = beat()
+
+        XCTAssertEqual(recorder.all.count, 1)
+        XCTAssertEqual(recorder.all[0].props["$flush_reason"] as? String, "timeout")
+        XCTAssertEqual(recorder.all[0].props["$duration"] as? Double, 5)
+        XCTAssertNotEqual(recorder.all[0].props["$heartbeat_id"] as? String, next)
+    }
+
+    func testAutoBeatSessionSkipsSuspendedGap() {
+        let id = beat("Read", "a", options: HeartbeatOptions(interval: 0.1), autoBeat: true)!
+        clock.now += 0.1
+        waitFor(0.15)  // an auto beat within 2 intervals counts as activity
+        clock.now += 3600
+        waitFor(0.15)  // the next auto beat sees the hour gap and leaves it out
+        clock.now += 4
+        manager.stop(heartbeatId: id, properties: nil)
+        let duration = recorder.all[0].props["$duration"] as? Double ?? 0
+        XCTAssertGreaterThanOrEqual(duration, 4)
+        XCTAssertLessThan(duration, 5, "the suspended hour isn't counted")
     }
 
     private func waitFor(_ seconds: TimeInterval) {
@@ -320,6 +401,15 @@ final class HeartbeatTests: XCTestCase {
         XCTAssertNil(defaults.dictionary(forKey: "mixpanel-test-heartbeats"))
     }
 
+    func testRecoveredSessionWithoutContentIdHasNoContentId() {
+        beat("Listen", nil, ["ms": 1])
+        waitForDisk()
+        manager = makeManager()
+        manager.recover()
+        waitForSends(1)
+        XCTAssertNil(recorder.all[0].props["$contentId"])
+    }
+
     func testSentAndClearedSessionsLeaveNothingOnDisk() {
         beat("A")
         manager.flushAll(reason: .background)
@@ -330,15 +420,28 @@ final class HeartbeatTests: XCTestCase {
         XCTAssertEqual(recorder.all.count, 1)
     }
 
-    /// Writes are queued behind a short hop; a recover() on a throwaway manager would race, so
-    /// just give the serial queue a moment to drain.
+    /// Disk writes run on the manager's serial queue; wait for it to drain.
     private func waitForDisk() {
-        let drained = expectation(description: "disk writes drained")
-        DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) { drained.fulfill() }
-        wait(for: [drained], timeout: 2)
+        manager.queue.sync {}
     }
 
     // MARK: - MixpanelInstance
+
+    func testInstanceKeepsSessionsOnBackgroundUnlessConfigured() {
+        let keep = Mixpanel.initialize(options: MixpanelOptions(token: UUID().uuidString))
+        let flush = Mixpanel.initialize(
+            options: MixpanelOptions(token: UUID().uuidString, heartbeatFlushOnBackground: true))
+        let kept = keep.heartbeat(event: "Watch", contentId: "v1")
+        let flushed = flush.heartbeat(event: "Watch", contentId: "v1")
+
+        NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+
+        // Same id: the session is still open. New id: it was sent and a new one started.
+        XCTAssertEqual(keep.heartbeat(event: "Watch", contentId: "v1"), kept)
+        XCTAssertNotEqual(flush.heartbeat(event: "Watch", contentId: "v1"), flushed)
+        Mixpanel.removeInstance(name: keep.name)
+        Mixpanel.removeInstance(name: flush.name)
+    }
 
     func testInstanceRespectsOptOut() {
         let mixpanel = Mixpanel.initialize(token: UUID().uuidString, trackAutomaticEvents: false)

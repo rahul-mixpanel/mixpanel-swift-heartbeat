@@ -299,6 +299,14 @@ public class MixpanelOptions {
     /// ```
     public let hierarchicalGroups: Bool
 
+    /// Sends every open heartbeat session when the app enters the background. Defaults to
+    /// `false`: sessions stay open, so playback that continues in the background
+    /// (picture-in-picture, audio) stays one session. A session the OS stops hearing from is sent
+    /// once its timeout passes, and one cut short by a kill is sent on the next launch. Set this
+    /// to `true` if your app has no background playback and you want sessions sent as soon as the
+    /// user leaves.
+    public let heartbeatFlushOnBackground: Bool
+
     public init(
         token: String,
         flushInterval: Double = 60,
@@ -316,7 +324,8 @@ public class MixpanelOptions {
         featureFlagOptions: FeatureFlagOptions? = nil,
         excludeProperties: Set<String> = [],
         autocaptureOptions: AutocaptureOptions? = nil,
-        hierarchicalGroups: Bool = false
+        hierarchicalGroups: Bool = false,
+        heartbeatFlushOnBackground: Bool = false
     ) {
         self.token = token
         self.flushInterval = flushInterval
@@ -331,6 +340,7 @@ public class MixpanelOptions {
         self.deviceIdProvider = deviceIdProvider
         self.excludeProperties = excludeProperties
         self.hierarchicalGroups = hierarchicalGroups
+        self.heartbeatFlushOnBackground = heartbeatFlushOnBackground
         #if os(iOS)
         self.autocaptureOptions = autocaptureOptions
         #else

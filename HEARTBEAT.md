@@ -4,25 +4,33 @@ Measure how long something lasts (watching, listening, reading, waiting, playing
 
 ## Use it
 
-On every tick of your player or timer:
+Let the SDK beat for you while something is playing:
+
+```swift
+let id = mixpanel.startHeartbeat(event: "Video Watched", contentId: videoId,
+                                 properties: ["quality": "720p"])
+// ...
+mixpanel.stopHeartbeat(id, properties: ["completed": true])
+```
+
+Or beat on every tick of your own player or timer:
 
 ```swift
 mixpanel.heartbeat(event: "Video Watched", contentId: videoId,
-                   properties: ["rebuffer_ms": rebufferMs, "quality": "1080p"])
+                   properties: ["rebuffer_ms": rebufferMs])
 ```
 
-When there's no natural tick, let the SDK beat for you:
+Send a beat into a running session from anywhere, using its id, e.g. on a player state change:
 
 ```swift
-let id = mixpanel.startHeartbeat(event: "Article Read", contentId: articleId)
-// ...
-mixpanel.stopHeartbeat(id)
+mixpanel.heartbeat(event: "Video Watched", properties: ["seeks": 1],
+                   options: HeartbeatOptions(heartbeatId: id))
 ```
 
-Pause and resume either kind of session. Paused time isn't counted and a paused session doesn't time out:
+Pause and resume. Paused time isn't counted, and while paused the timer keeps ticking and adds the properties you pass on every tick (numbers incremented, strings replaced):
 
 ```swift
-mixpanel.pauseHeartbeat(id)    // e.g. the user paused the video
+mixpanel.pauseHeartbeat(id, properties: ["paused_s": 10, "player_state": "paused"])
 mixpanel.resumeHeartbeat(id)
 ```
 
@@ -30,10 +38,16 @@ Options (all optional):
 
 ```swift
 let options = HeartbeatOptions(
-    heartbeatId: playerSessionId,   // keep concurrent sessions apart
+    heartbeatId: playerSessionId,   // your own id, or a running session's id
     timeout: 30,                    // heartbeat(): silence before sending
-    interval: 10,                   // startHeartbeat(): SDK beat interval
+    interval: 10,                   // auto beats and pause ticks
     reducers: ["bitrate": .avg])    // sum min max avg first last count
+```
+
+Send sessions when the app goes to the background (off by default, so picture-in-picture and background audio stay one session):
+
+```swift
+Mixpanel.initialize(options: MixpanelOptions(token: token, heartbeatFlushOnBackground: true))
 ```
 
 ## What gets sent
@@ -43,7 +57,7 @@ let options = HeartbeatOptions(
 | `$heartbeat_id` | The session id: yours if you passed one, otherwise a UUID. Returned by every call. |
 | `$contentId` | The content id you passed, if any. |
 | `$duration` | Active seconds from the first beat to the last, not counting paused time. |
-| `$heartbeats` | Number of beats. |
+| `$heartbeats` | Number of beats. Pause ticks aren't beats. |
 | `$flush_reason` | `timeout`, `stop`, `background`, `reset` or `recovered`. |
 | `time`, `$insert_id` | The time of the last beat, and a stable id so retries are deduplicated. |
 
@@ -51,44 +65,55 @@ Your properties are combined across beats. By default numbers are summed, string
 
 ## How it behaves
 
-- **Session key.** A session is keyed by `heartbeatId` if you set one, otherwise by event name + `contentId`. Repeated calls with the same key update the same session.
-- **When it's sent.** A session is sent after 30s without a beat, on `stopHeartbeat`, when the app enters the background (iOS and tvOS), and on `reset()`. A beat after that starts a new session.
-- **Pause and resume.** While paused, a `heartbeat()` session doesn't time out and a `startHeartbeat()` session stops beating. A `heartbeat()` call for a paused session resumes it. A paused session is still sent on `stopHeartbeat`, background and `reset()`. Pausing doesn't count as a beat.
+- **Session key.** A session is keyed by event name + `contentId`, or found by `heartbeatId` if you pass one. That can be your own id or the id the SDK returned. Repeated calls update the same session.
+- **Manual beats.** A beat into a `startHeartbeat()` session doesn't move its next auto beat, and a beat into a paused session is recorded but doesn't resume it.
+- **When it's sent.** On `stopHeartbeat`, after 30s without a beat (`heartbeat()` sessions), on `reset()`, and on background only if `heartbeatFlushOnBackground` is set. A beat after that starts a new session.
+- **Pause.** No timeout, no auto beats and no `$duration` until `resumeHeartbeat` or `stopHeartbeat`. A pause tick runs every `interval` and folds in the pause properties.
+- **Background and suspension.** Sessions stay open in the background, so PiP or background audio that keeps beating stays one session. If iOS suspends the app, timers stop. When it comes back, a `heartbeat()` session that missed its timeout is sent as `timeout` at its last beat, and a `startHeartbeat()` session leaves the suspended gap out of `$duration`.
 - **Kill-safe.** Every beat is saved to the `Mixpanel` `UserDefaults` suite. A session cut short by a crash or kill is sent on the next launch with `$flush_reason` set to `recovered`.
 - **Opt-out.** Calls return `nil` and open sessions are dropped.
 - **Limits.** At most 50 open sessions per instance, and lists are capped at 100 items.
 
 ## Known limitations
 
-- Sessions end when the app goes to the background. Audio that keeps playing in the background starts a new session on its next beat. That session is still saved, and recovered if the app is killed.
-- Only iOS and tvOS have a background hook. On macOS and watchOS, a session ends on timeout, stop, reset or recovery.
-- `$duration` runs from the first beat to the last, so a `heartbeat()` session undercounts by up to one tick.
+- Pause ticks only run while the app is running, so `paused_s`-style counters stop while iOS has the app suspended.
+- A session recovered at the next launch can be days old. Mixpanel's `/track` accepts events up to 5 days old.
+- `$duration` for a `heartbeat()` session runs from the first beat to the last, so it undercounts by up to one tick.
 
 ## Example event
 
-From a run of the demo (iPhone 16 simulator, iOS 18.4). The player ticked every 2s, and the session ended when Next episode was tapped:
+From the demo on an iPhone 16 simulator: about 31s of playback with a 53s pause, one seek and one quality change, ended with Stop:
 
 ```
-event:          Episode Listened
-$contentId:     ep_812
-$duration:      16.686
-$heartbeats:    10
-$flush_reason:  stop
-position_s:     16          (max reducer)
-bitrate_kbps:   103.11      (avg reducer)
-output:         speaker
+event:            Video Watched
+$contentId:       vid_101
+$duration:        30.876      (pause not counted)
+$heartbeats:      10
+$flush_reason:    stop
+paused_s:         45          (9 pause ticks x 5)
+seeks:            1           (manual beat by id)
+quality:          1080p
+quality_changes:  1
+max_position_s:   41          (max reducer)
+player_state:     playing
+completed:        false
 ```
 
 ## Run the demo
 
 1. In `MixpanelDemo/MixpanelDemo/AppDelegate.swift`, replace `"YOUR_MIXPANEL_TOKEN"` with your project token. **Don't commit it.** Put the placeholder back after building, or add a local pre-commit hook that rejects the token.
 2. Build and run the `MixpanelDemo` scheme on a simulator, then go to **Start → Utility → Heartbeat**.
-3. Tap **Play** and/or **Start reading**, and try **Pause**/**Resume**. End the sessions with **Next episode** and **Stop reading**, or by backgrounding the app, then tap **Flush queue**.
+3. The screen is a mock video player with a running timer:
+   - **Play** calls `startHeartbeat` (SDK beats every 5s).
+   - **Pause** / **Resume** call `pauseHeartbeat` (adds 5 to `paused_s` per tick) and `resumeHeartbeat`.
+   - **+10s** and **720p/1080p** send a manual beat into the session by its id.
+   - **Stop** or **Next** ends the session. The event the SDK sent appears under "Last event sent by the SDK", read live from `MixpanelEventBridge`.
+   - **Flush to Mixpanel** sends it now. To show recovery, kill the app while playing and relaunch: the session arrives with `$flush_reason` `recovered`.
 
 ## Status
 
-- `HeartbeatTests`: 17 tests pass, including pause and resume.
-- The full `MixpanelDemoTests` suite passes, except `AutocaptureSwiftUIInstrumentedTests.testSwiftUIButtonWithLabel_LabelIsCaptured`. That test also fails on unmodified upstream code on the iOS 27.2 simulator.
-- The demo was run end to end on a simulator before pause/resume was added. Both heartbeat events were accepted by the Mixpanel API.
+- `HeartbeatTests`: 24 tests pass. They cover pause ticks, manual beats by id, catching up after suspension, the background option and recovery.
+- The full `MixpanelDemoTests` suite passes on the iPhone 16 (iOS 18.4) simulator, except for 4 tests that also fail on unmodified upstream code there: `AutocaptureSwiftUIInstrumentedTests.testSwiftUIButtonWithLabel_LabelIsCaptured`, and 3 tests (`testValidPropertiesTrack`, `testValidSuperProperties`, `testPeopleTrackChargeWithTime`) that crash because the test helper can't parse a "PDT" date on that simulator.
+- The demo screen was run end to end on a simulator (see the example event above).
 
-Code: `Sources/Heartbeat.swift`, with the public API in `MixpanelInstance.swift`. Tests: `MixpanelDemoTests/HeartbeatTests.swift`. Demo: `MixpanelDemo/MixpanelDemo/HeartbeatDemoView.swift`.
+Code: `Sources/Heartbeat.swift`, with the public API in `MixpanelInstance.swift` and the option in `MixpanelOptions.swift`. Tests: `MixpanelDemoTests/HeartbeatTests.swift`. Demo: `MixpanelDemo/MixpanelDemo/HeartbeatDemoView.swift`.
