@@ -113,6 +113,7 @@ final class HeartbeatManager {
             session = Session(key: key, event: event, contentId: contentId, options: options, now: clock())
             sessions[key] = session
         }
+        session.resume(at: clock())
         if autoBeat && !session.autoBeat {
             session.autoBeat = true
             session.interval = options.interval
@@ -126,15 +127,35 @@ final class HeartbeatManager {
     /// Ends the session with this heartbeat id and sends it now.
     func stop(heartbeatId: String, properties: Properties?) {
         lock.lock()
-        guard let session = sessions.values.first(where: { $0.id == heartbeatId }) else {
+        guard let session = findOpen(heartbeatId) else {
             lock.unlock()
-            MixpanelLogger.warn(message: "No open heartbeat session \(heartbeatId)")
             return
         }
         session.record(at: clock(), properties)
         let event = end(session, reason: .stop)
         lock.unlock()
         send(event)
+    }
+
+    /// Stops the clock for a session: no timeout, no auto beats, no `$duration`.
+    func pause(heartbeatId: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let session = findOpen(heartbeatId), !session.paused else { return }
+        session.pause(at: clock())
+        session.timer?.cancel()
+        session.timer = nil
+        persist(session)
+    }
+
+    /// Restarts the clock for a paused session.
+    func resume(heartbeatId: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let session = findOpen(heartbeatId), session.paused else { return }
+        session.resume(at: clock())
+        schedule(session)
+        persist(session)
     }
 
     /// Ends and sends every open session, e.g. on background or reset.
@@ -176,6 +197,13 @@ final class HeartbeatManager {
     // MARK: - Private
 
     /// Must hold `lock`.
+    private func findOpen(_ heartbeatId: String) -> Session? {
+        if let session = sessions.values.first(where: { $0.id == heartbeatId }) { return session }
+        MixpanelLogger.warn(message: "No open heartbeat session \(heartbeatId)")
+        return nil
+    }
+
+    /// Must hold `lock`.
     private func end(_ session: Session, reason: FlushReason) -> (String, Properties) {
         sessions[session.key] = nil
         session.timer?.cancel()
@@ -199,7 +227,7 @@ final class HeartbeatManager {
 
     private func onTimer(_ session: Session) {
         lock.lock()
-        guard sessions[session.key] === session else {
+        guard sessions[session.key] === session, !session.paused else {
             lock.unlock()
             return
         }
@@ -253,8 +281,10 @@ extension HeartbeatManager {
         var autoBeat = false
         var props = InternalProperties()
         var counts: [String: Int] = [:]
-        var firstBeat: TimeInterval
+        var start: TimeInterval  // start of the current unpaused stretch
+        var active: TimeInterval = 0  // time counted before the current stretch
         var lastBeat: TimeInterval
+        var paused = false
         var beats = 0
         var timer: DispatchWorkItem?
 
@@ -267,7 +297,7 @@ extension HeartbeatManager {
             self.timeout = options.timeout
             self.interval = options.interval
             self.reducers = options.reducers
-            self.firstBeat = now
+            self.start = now
             self.lastBeat = now
         }
 
@@ -275,6 +305,25 @@ extension HeartbeatManager {
             beats += 1
             lastBeat = max(lastBeat, now)
             properties?.forEach { merge($0.key, $0.value) }
+        }
+
+        func pause(at now: TimeInterval) {
+            guard !paused else { return }
+            lastBeat = max(lastBeat, now)
+            active += max(0, now - start)
+            paused = true
+        }
+
+        func resume(at now: TimeInterval) {
+            guard paused else { return }
+            paused = false
+            start = now
+            lastBeat = max(lastBeat, now)
+        }
+
+        /// Active time: completed stretches plus the open one, up to the last beat.
+        var duration: TimeInterval {
+            active + (paused ? 0 : max(0, lastBeat - start))
         }
 
         private func merge(_ name: String, _ value: Any) {
@@ -338,7 +387,7 @@ extension HeartbeatManager {
             }
             p["$heartbeat_id"] = id
             if let contentId { p["$contentId"] = contentId }
-            p["$duration"] = (max(0, lastBeat - firstBeat) * 1000).rounded() / 1000
+            p["$duration"] = (duration * 1000).rounded() / 1000
             p["$heartbeats"] = beats
             p["$flush_reason"] = reason.rawValue
             p["time"] = (lastBeat * 1000).rounded()
@@ -350,7 +399,8 @@ extension HeartbeatManager {
             [
                 "key": key, "id": id, "insertId": insertId, "event": eventName,
                 "contentId": contentId ?? NSNull(), "timeout": timeout, "interval": interval,
-                "autoBeat": autoBeat, "first": firstBeat, "last": lastBeat, "beats": beats,
+                "autoBeat": autoBeat, "start": start, "active": active, "paused": paused,
+                "last": lastBeat, "beats": beats,
                 "reducers": reducers.mapValues(\.rawValue), "counts": counts, "props": props,
             ]
         }
@@ -358,7 +408,7 @@ extension HeartbeatManager {
         init?(json: InternalProperties) {
             guard let key = json["key"] as? String, let id = json["id"] as? String,
                 let insertId = json["insertId"] as? String, let event = json["event"] as? String,
-                let first = json["first"] as? TimeInterval, let last = json["last"] as? TimeInterval
+                let start = json["start"] as? TimeInterval, let last = json["last"] as? TimeInterval
             else { return nil }
             self.key = key
             self.id = id
@@ -370,7 +420,9 @@ extension HeartbeatManager {
             self.reducers = (json["reducers"] as? [String: String] ?? [:])
                 .compactMapValues(HeartbeatOptions.Reducer.init(rawValue:))
             self.autoBeat = json["autoBeat"] as? Bool ?? false
-            self.firstBeat = first
+            self.start = start
+            self.active = json["active"] as? TimeInterval ?? 0
+            self.paused = json["paused"] as? Bool ?? false
             self.lastBeat = last
             self.beats = json["beats"] as? Int ?? 0
             self.counts = json["counts"] as? [String: Int] ?? [:]

@@ -204,6 +204,86 @@ final class HeartbeatTests: XCTestCase {
         XCTAssertEqual(recorder.all.count, 1, "nothing more after stop")
     }
 
+    // MARK: - Pause / resume
+
+    func testPausedTickSessionNeverTimesOutAndSkipsPausedTime() {
+        let options = HeartbeatOptions(timeout: 0.1)
+        let id = beat("Video", "v", options: options)!
+        clock.now += 10
+        beat("Video", "v", options: options)
+        clock.now += 2
+        manager.pause(heartbeatId: id)  // 12s active
+        clock.now += 300
+        waitFor(0.3)
+        XCTAssertTrue(recorder.all.isEmpty, "paused sessions don't time out")
+
+        manager.resume(heartbeatId: id)
+        clock.now += 5
+        beat("Video", "v", options: options)
+        clock.now += 3
+        manager.pause(heartbeatId: id)  // +8s
+        clock.now += 60
+        XCTAssertEqual(beat("Video", "v", options: options), id, "a beat resumes a paused session")
+        clock.now += 4
+        manager.stop(heartbeatId: id, properties: nil)  // +4s
+
+        let props = recorder.all[0].props
+        XCTAssertEqual(props["$duration"] as? Double, 24)
+        XCTAssertEqual(props["$heartbeats"] as? Int, 5)
+        XCTAssertEqual(props["$flush_reason"] as? String, "stop")
+    }
+
+    func testResumedTickSessionTimesOutAgain() {
+        let id = beat(options: HeartbeatOptions(timeout: 0.1))!
+        manager.pause(heartbeatId: id)
+        waitFor(0.3)
+        XCTAssertTrue(recorder.all.isEmpty)
+        manager.resume(heartbeatId: id)
+        waitForSends(1)
+        XCTAssertEqual(recorder.all[0].props["$flush_reason"] as? String, "timeout")
+    }
+
+    func testPausedAutoBeatSessionStopsBeating() {
+        let id = beat("Read", "a", options: HeartbeatOptions(interval: 0.05), autoBeat: true)!
+        manager.pause(heartbeatId: id)
+        clock.now += 100
+        waitFor(0.3)
+        manager.resume(heartbeatId: id)
+        clock.now += 10
+        manager.stop(heartbeatId: id, properties: nil)
+
+        let props = recorder.all[0].props
+        XCTAssertEqual(props["$duration"] as? Double, 10)
+        XCTAssertEqual(props["$heartbeats"] as? Int, 2, "no auto beats while paused")
+    }
+
+    func testPauseIgnoresUnknownIdsAndPausedSessionsFlushAndRecover() {
+        manager.pause(heartbeatId: "unknown")
+        manager.resume(heartbeatId: "unknown")
+        let id = beat()!
+        clock.now += 7
+        manager.pause(heartbeatId: id)
+        manager.pause(heartbeatId: id)  // no-op
+        clock.now += 50
+        waitForDisk()
+
+        // Killed while paused: the next launch sends the active time only.
+        let relaunched = makeManager()
+        relaunched.recover()
+        waitForSends(1)
+        XCTAssertEqual(recorder.all[0].props["$flush_reason"] as? String, "recovered")
+        XCTAssertEqual(recorder.all[0].props["$duration"] as? Double, 7)
+
+        manager.flushAll(reason: .background)
+        XCTAssertEqual(recorder.all[1].props["$duration"] as? Double, 7)
+    }
+
+    private func waitFor(_ seconds: TimeInterval) {
+        let done = expectation(description: "waited \(seconds)s")
+        DispatchQueue.global().asyncAfter(deadline: .now() + seconds) { done.fulfill() }
+        wait(for: [done], timeout: seconds + 2)
+    }
+
     func testNewSessionAfterFlush() {
         let first = beat()
         manager.flushAll(reason: .background)

@@ -2027,6 +2027,28 @@ extension MixpanelInstance {
     }
 
     /**
+     Pauses a heartbeat session, e.g. when the user pauses a video. While paused the session
+     doesn't time out, `startHeartbeat` stops beating, and the time doesn't count toward
+     `$duration`. The session is still sent on stop, background or reset.
+
+     - parameter heartbeatId: the id returned when the session began
+     */
+    public func pauseHeartbeat(_ heartbeatId: String?) {
+        guard let heartbeatId, !hasOptedOutTracking() else { return }
+        heartbeats.pause(heartbeatId: heartbeatId)
+    }
+
+    /**
+     Resumes a paused heartbeat session. A `heartbeat` call for a paused session also resumes it.
+
+     - parameter heartbeatId: the id returned when the session began
+     */
+    public func resumeHeartbeat(_ heartbeatId: String?) {
+        guard let heartbeatId, !hasOptedOutTracking() else { return }
+        heartbeats.resume(heartbeatId: heartbeatId)
+    }
+
+    /**
        Retrieves the time elapsed for the named event since time(event:) was called.
 
        - parameter event: the name of the event to be tracked that was passed to time(event:)

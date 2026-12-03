@@ -19,6 +19,13 @@ let id = mixpanel.startHeartbeat(event: "Article Read", contentId: articleId)
 mixpanel.stopHeartbeat(id)
 ```
 
+Pause and resume either kind of session. Paused time isn't counted and a paused session doesn't time out:
+
+```swift
+mixpanel.pauseHeartbeat(id)    // e.g. the user paused the video
+mixpanel.resumeHeartbeat(id)
+```
+
 Options (all optional):
 
 ```swift
@@ -35,7 +42,7 @@ let options = HeartbeatOptions(
 |---|---|
 | `$heartbeat_id` | The session id: yours if you passed one, otherwise a UUID. Returned by every call. |
 | `$contentId` | The content id you passed, if any. |
-| `$duration` | Seconds from the first beat to the last. |
+| `$duration` | Active seconds from the first beat to the last, not counting paused time. |
 | `$heartbeats` | Number of beats. |
 | `$flush_reason` | `timeout`, `stop`, `background`, `reset` or `recovered`. |
 | `time`, `$insert_id` | The time of the last beat, and a stable id so retries are deduplicated. |
@@ -46,6 +53,7 @@ Your properties are combined across beats. By default numbers are summed, string
 
 - **Session key.** A session is keyed by `heartbeatId` if you set one, otherwise by event name + `contentId`. Repeated calls with the same key update the same session.
 - **When it's sent.** A session is sent after 30s without a beat, on `stopHeartbeat`, when the app enters the background (iOS and tvOS), and on `reset()`. A beat after that starts a new session.
+- **Pause and resume.** While paused, a `heartbeat()` session doesn't time out and a `startHeartbeat()` session stops beating. A `heartbeat()` call for a paused session resumes it. A paused session is still sent on `stopHeartbeat`, background and `reset()`. Pausing doesn't count as a beat.
 - **Kill-safe.** Every beat is saved to the `Mixpanel` `UserDefaults` suite. A session cut short by a crash or kill is sent on the next launch with `$flush_reason` set to `recovered`.
 - **Opt-out.** Calls return `nil` and open sessions are dropped.
 - **Limits.** At most 50 open sessions per instance, and lists are capped at 100 items.
@@ -75,12 +83,12 @@ output:         speaker
 
 1. In `MixpanelDemo/MixpanelDemo/AppDelegate.swift`, replace `"YOUR_MIXPANEL_TOKEN"` with your project token. **Don't commit it.** Put the placeholder back after building, or add a local pre-commit hook that rejects the token.
 2. Build and run the `MixpanelDemo` scheme on a simulator, then go to **Start → Utility → Heartbeat**.
-3. Tap **Play** and/or **Start reading**. End the sessions with **Next episode** and **Stop reading**, or by backgrounding the app, then tap **Flush queue**.
+3. Tap **Play** and/or **Start reading**, and try **Pause**/**Resume**. End the sessions with **Next episode** and **Stop reading**, or by backgrounding the app, then tap **Flush queue**.
 
 ## Status
 
-- `HeartbeatTests`: 13 tests pass.
+- `HeartbeatTests`: 17 tests pass, including pause and resume.
 - The full `MixpanelDemoTests` suite passes, except `AutocaptureSwiftUIInstrumentedTests.testSwiftUIButtonWithLabel_LabelIsCaptured`. That test also fails on unmodified upstream code on the iOS 27.2 simulator.
-- The demo was run end to end on a simulator. Both heartbeat events were accepted by the Mixpanel API.
+- The demo was run end to end on a simulator before pause/resume was added. Both heartbeat events were accepted by the Mixpanel API.
 
 Code: `Sources/Heartbeat.swift`, with the public API in `MixpanelInstance.swift`. Tests: `MixpanelDemoTests/HeartbeatTests.swift`. Demo: `MixpanelDemo/MixpanelDemo/HeartbeatDemoView.swift`.
